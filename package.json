@@ -1,0 +1,19 @@
+{
+  "name": "arena01-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --import ./test/register-css.mjs --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.160.0",
+    "colyseus.js": "^0.15.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.0"
+  }
+}
