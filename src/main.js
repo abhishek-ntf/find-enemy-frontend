@@ -16,7 +16,8 @@ import { createTouchControls } from './ui/touch.js';
 import { events, MSG } from './multiplayer/network.js';
 import { NetSession } from './multiplayer/session.js';
 import { RemotePlayers } from './multiplayer/remotePlayers.js';
-import { friendlyError, parseRoomId, checkServerUrl, resolveServerUrl, ConfigError, CAPACITY } from './multiplayer/rooms.js';
+import { friendlyError, parseRoomId, checkServerUrl, ConfigError, CAPACITY } from './multiplayer/rooms.js';
+import { SERVER_URL as CONFIGURED_SERVER_URL } from './environment.js';
 import { DynamicResolution } from './game/perf.js';
 import { buildGlbCharacterModel } from './game/weaponModels.js';
 
@@ -25,7 +26,8 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 let settings = loadSettings();
 const quality = params.get('q') || (settings.quality !== 'auto' ? settings.quality : isTouch ? 'low' : 'high');
 // Local/LAN testing needs no configuration: the server address is derived from the address you opened the page with (e.g. http://192.168.1.5:5173 -> ws://192.168.1.5:2567)
-const SERVER_URL = resolveServerUrl(import.meta.env?.VITE_GAME_SERVER_URL, { protocol: location.protocol, host: location.hostname });
+// Server URL is controlled by frontend/src/environment.js.
+const SERVER_URL = CONFIGURED_SERVER_URL;
 const cfgProblem = checkServerUrl(SERVER_URL, { protocol: location.protocol, host: location.hostname });   // catches ws:// on https, localhost in production, missing env var
 const FAR = { x: 1e6, y: 1e6, z: 1e6 };
 
