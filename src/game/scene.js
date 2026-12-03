@@ -8,16 +8,19 @@ export const QUALITY = {
 };
 
 function makeRenderer(antialias) {
-  // On Ubuntu, Chrome often kills the GPU process when the first request asks for the
-  // high-performance device (BindToCurrentSequence failed, GL_VENDOR = Disabled).
-  // Ask for the default GPU first, and use a fresh canvas per attempt — a failed
-  // getContext on a canvas makes later attempts on that same canvas fail too.
-  const attempts = [
-    ['webgl2', { antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false, stencil: false }, THREE.WebGLRenderer],
-    ['webgl2', { antialias, powerPreference: 'low-power', failIfMajorPerformanceCaveat: false, stencil: false }, THREE.WebGLRenderer],
-    ['webgl', { antialias: false, powerPreference: 'default', failIfMajorPerformanceCaveat: false, stencil: false }, THREE.WebGL1Renderer],
+  // Desktop asks for the high-performance GPU and antialiasing, which is how it ran before.
+  // Ubuntu Chrome kills the GPU process if that request comes first, so Linux starts on the
+  // safe context. A failed getContext on a canvas makes later attempts fail too.
+  const linux = typeof navigator !== 'undefined' && /Linux/i.test(`${navigator.userAgent || ''} ${navigator.platform || ''}`);
+  const common = { failIfMajorPerformanceCaveat: false, stencil: false };
+  const attempts = [];
+  if (!linux) attempts.push(['webgl2', { antialias, powerPreference: 'high-performance' }, THREE.WebGLRenderer]);
+  attempts.push(
+    ['webgl2', { ...common, antialias: false, powerPreference: 'default' }, THREE.WebGLRenderer],
+    ['webgl2', { ...common, antialias: false, powerPreference: 'low-power' }, THREE.WebGLRenderer],
+    ['webgl', { ...common, antialias: false, powerPreference: 'default' }, THREE.WebGL1Renderer],
     ['experimental-webgl', { antialias: false, failIfMajorPerformanceCaveat: false }, THREE.WebGL1Renderer],
-  ];
+  );
   let gpuDisabled = false;
   for (const [kind, opts, Renderer] of attempts) {
     if (gpuDisabled) break;
@@ -48,12 +51,15 @@ export function createScene(canvasParent, quality = 'high') {
   const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 600);
   camera.rotation.order = 'YXZ';
 
-  // Procedural sky
-  const sky = new Sky(); sky.scale.setScalar(1000); scene.add(sky);
+  // The full sky shader is a full-screen pass. Phones hitch on it, so low quality uses a flat sky colour.
   const sun = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(62), THREE.MathUtils.degToRad(140));
-  const u = sky.material.uniforms;
-  u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8;
-  u.sunPosition.value.copy(sun);
+  if (quality === 'low') scene.background = new THREE.Color(0xb9c3c9);
+  else {
+    const sky = new Sky(); sky.scale.setScalar(1000); scene.add(sky);
+    const u = sky.material.uniforms;
+    u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.005; u.mieDirectionalG.value = 0.8;
+    u.sunPosition.value.copy(sun);
+  }
   scene.fog = new THREE.Fog(0xb9c3c9, 80, 260);
 
   scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x4a4036, 0.9));
@@ -67,9 +73,14 @@ export function createScene(canvasParent, quality = 'high') {
   }
   scene.add(dir);
 
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
+  let sizedW = innerWidth, sizedH = innerHeight, resizeTimer = 0;
+  const fit = () => {
+    const w = innerWidth, h = innerHeight;
+    if (Math.abs(w - sizedW) < 12 && Math.abs(h - sizedH) < 12) return;
+    sizedW = w; sizedH = h;
+    camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  };
+  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(fit, 200); });
   return { renderer, scene, camera };
 }

@@ -1,0 +1,9 @@
+#rotate{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 24px max(24px,env(safe-area-inset-bottom));background:#14110f;color:#e8e2d6;text-align:center;font-family:Bahnschrift,"Segoe UI",system-ui,sans-serif}
+#rotate.on{display:flex}
+#rotate .rcard{max-width:360px}
+#rotate .device{width:72px;height:118px;margin:0 auto 22px;border:3px solid #ffb020;border-radius:14px;position:relative;animation:turn-phone 1.8s ease-in-out infinite}
+#rotate .device:before{content:"";position:absolute;left:50%;bottom:10px;width:26px;height:4px;margin-left:-13px;border-radius:2px;background:#ffb020}
+#rotate h1{margin:0 0 8px;font-size:28px;letter-spacing:.04em;font-weight:800}
+#rotate p{margin:0;font-size:16px;line-height:1.45;opacity:.85}
+@keyframes turn-phone{0%,28%{transform:rotate(0)}58%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){#rotate .device{animation:none;transform:rotate(-90deg)}}

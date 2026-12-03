@@ -21,6 +21,8 @@ test('friendlyError: full, not found, offline, other', () => {
   assert.match(friendlyError(new TypeError('Failed to fetch')).title, /reach the server/i);
   assert.match(friendlyError('WebSocket connection failed').title, /reach the server/i);
   assert.match(friendlyError(undefined).title, /reach the server/i);
+  assert.match(friendlyError({ toString() { return '[object ProgressEvent]'; } }).title, /reach the server/i);
+  assert.doesNotMatch(friendlyError({ toString() { return '[object ProgressEvent]'; } }).message, /ProgressEvent/);
   assert.equal(friendlyError(new Error('Weird thing')).message, 'Weird thing');
 });
 test('describeRoom / sortRooms: capacity, locked, ordering', () => {
@@ -34,7 +36,7 @@ test('describeRoom / sortRooms: capacity, locked, ordering', () => {
   const d = describeRoom(rows[0]); assert.equal(d.full, true); assert.equal(d.joinable, false); assert.equal(d.minutes, 10); assert.equal(d.phaseLabel, 'Match in progress');
   assert.equal(describeRoom(rows[2]).joinable, false, 'locked rooms are not joinable');
   assert.equal(describeRoom(rows[4]).private, true); assert.equal(d.private, false);
-  assert.equal(describeRoom({ roomId: 'x', clients: 1 }).max, CAPACITY, 'defaults to capacity 20'); assert.equal(describeRoom({ roomId: 'x', clients: 1 }).name, 'Arena 01');
+  assert.equal(describeRoom({ roomId: 'x', clients: 1 }).max, CAPACITY, 'defaults to capacity 20'); assert.equal(describeRoom({ roomId: 'x', clients: 1 }).name, 'Find Enemy');
   assert.deepEqual(sortRooms(rows).map(r => r.id), ['d', 'b', 'e', 'a', 'c'], 'public joinable, then private, then full');
 });
 

@@ -27,7 +27,7 @@ test('main menu: all required entries, callsign escaped', () => {
   const m = mk({}, { ...DEFAULTS, name: 'x" onfocus="alert(1)' });
   const h = m.html('main');
   for (const t of ['Play Online', 'Create Room', 'Join Room', 'Practice (offline)', 'Settings', 'Controls']) assert.ok(h.includes(t), t);
-  assert.ok(h.includes('ARENA <b>01</b>')); assert.ok(!h.includes('x" onfocus'), 'name is escaped'); assert.ok(h.includes('&quot;'));
+  assert.ok(h.includes('Find <b>Enemy</b>')); assert.ok(!h.includes('x" onfocus'), 'name is escaped'); assert.ok(h.includes('&quot;'));
 });
 test('create room form: visibility, match length, capacity note', () => {
   const h = mk().html('create');

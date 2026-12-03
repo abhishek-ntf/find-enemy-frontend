@@ -4,7 +4,7 @@ import { sanitize } from './settings.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DURATIONS = [[180, '3 min'], [300, '5 min'], [600, '10 min'], [900, '15 min']];
-const KEYS = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click (hold)', 'Aim down sights'], ['Space', 'Jump'], ['Shift', 'Sprint'],
+const KEYS = [['W A S D', 'Move'], ['Mouse', 'Look'], ['Left click', 'Fire'], ['Right click (hold)', 'Aim down sights'], ['Space (hold)', 'Keep jumping'], ['Shift', 'Sprint'],
   ['Ctrl / C', 'Crouch'], ['R', 'Reload'], ['1 / 2', 'Pistol / Assault Rifle'], ['E', 'Pick up weapon'], ['G', 'Drop weapon'], ['Tab (hold)', 'Scoreboard'], ['Esc', 'Pause / menu']];
 const SUB = new Set(['online', 'create', 'join', 'settings', 'controls', 'about']);
 
@@ -16,13 +16,15 @@ export class Menu {
   constructor({ actions, settings, isTouch = false }) {
     this.a = actions; this.settings = settings; this.isTouch = isTouch; this.appliedQuality = settings.quality;
     this.screen = 'main'; this.data = {}; this.prev = 'main'; this.ctx = { inGame: false, online: false };
-    this.room = null; this.rooms = []; this.roomsState = 'idle'; this.roomsError = ''; this.visible = false; this.onVisibility = null;
+    this.room = null; this.rooms = []; this.roomsState = 'idle'; this.roomsError = ''; this.visible = false; this.adjusting = false; this.onVisibility = null;
     this._timer = null; this._rtoken = 0;
 
     const mk = (id, cls) => { const e = document.createElement('div'); e.id = id; if (cls) e.className = cls; document.body.appendChild(e); return e; };
     this.root = mk('menu'); this.root.hidden = true; this.bannerEl = mk('mbanner'); this.bannerEl.hidden = true;
     this.btn = document.createElement('button'); this.btn.id = 'mbtn'; this.btn.textContent = '☰'; this.btn.hidden = true; this.btn.setAttribute('aria-label', 'Menu');
     this.btn.addEventListener('click', () => this.a.openPause?.()); document.body.appendChild(this.btn);
+    this.adj = document.createElement('button'); this.adj.id = 'adjbtn'; this.adj.type = 'button'; this.adj.textContent = 'Adjust'; this.adj.hidden = true; this.adj.setAttribute('aria-label', 'Adjust controls');
+    this.adj.addEventListener('click', () => this.a.arrangeControls?.()); document.body.appendChild(this.adj);
 
     this.root.addEventListener('click', e => this._click(e));
     this.root.addEventListener('input', e => this._input(e));
@@ -32,12 +34,14 @@ export class Menu {
   // ---------- public API ----------
   show(screen, data = {}) {
     if (SUB.has(screen) && !SUB.has(this.screen)) this.prev = this.screen;   // where "Back" returns to
-    this.screen = screen; this.data = data; this.visible = true; this.root.hidden = false; this.btn.hidden = true;
+    this.screen = screen; this.data = data; this.visible = true; this.root.hidden = false; this.btn.hidden = true; this.adj.hidden = true;
     this._render(); this._timers(); this.onVisibility?.(true);
     if (!this.isTouch) this.root.querySelector?.('.btn.primary:not([disabled]), input')?.focus?.();
   }
-  hide() { this.visible = false; this.root.hidden = true; this._timers(); this.btn.hidden = !(this.isTouch && this.ctx.inGame); this.onVisibility?.(false); }
-  setContext(ctx) { Object.assign(this.ctx, ctx); this.btn.hidden = !(this.isTouch && this.ctx.inGame && !this.visible); if (this.visible) this._render(); }
+  hide() { this.visible = false; this.root.hidden = true; this._timers(); this._hudButtons(); this.onVisibility?.(false); }
+  setContext(ctx) { Object.assign(this.ctx, ctx); this._hudButtons(); if (this.visible) this._render(); }
+  _hudButtons() { const on = this.isTouch && this.ctx.inGame && !this.visible && !this.adjusting; this.btn.hidden = !on; this.adj.hidden = !on; }
+  setAdjusting(on) { this.adjusting = on; this._hudButtons(); }
   /** Live room data from the server state (players, host, phase, capacity…). */
   setRoom(view) { this.room = view; if (this.visible && this.screen === 'lobby') this._render(); }
   banner(text) { this.bannerEl.textContent = text || ''; this.bannerEl.hidden = !text; }
@@ -49,7 +53,7 @@ export class Menu {
   }
   _logo(screen) {
     const small = screen !== 'main';
-    return `<h1 class="logo${small ? ' small' : ''}">ARENA <b>01</b></h1>${small ? '' : '<p class="tag">Free-for-all · up to 20 players · browser FPS</p>'}`;
+    return `<h1 class="logo${small ? ' small' : ''}">Find <b>Enemy</b></h1>${small ? '' : '<p class="tag">Free-for-all · up to 20 players · browser FPS</p>'}`;
   }
   _head(title) { return `<div class="mhead"><button class="btn sm" data-act="back">‹ Back</button><h2>${esc(title)}</h2></div>`; }
 
@@ -63,12 +67,14 @@ export class Menu {
       <button class="btn" data-go="settings">Settings</button>
       <button class="btn" data-go="controls">Controls</button>
       <button class="btn" data-go="about">About</button>
+      ${this.isTouch ? '<button class="btn wide" data-act="arrange">Adjust controls</button>' : ''}
     </nav>`;
   }
   _t_pause() {
     return `<h2 class="ptitle">Paused</h2><nav class="mlist">
       <button class="btn primary" data-act="enter">Resume</button>
       <button class="btn" data-go="settings">Settings</button><button class="btn" data-go="controls">Controls</button>
+      ${this.isTouch ? '<button class="btn wide" data-act="arrange">Adjust controls</button>' : ''}
       <button class="btn danger" data-act="quit">Quit to main menu</button></nav>`;
   }
   _t_online() {
@@ -118,10 +124,11 @@ export class Menu {
   }
   _t_controls() {
     return `${this._head('Controls')}<div class="mpanel"><table class="keys">${KEYS.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table>
-      <p class="hint"><b>Touch:</b> left stick moves (push to the edge to sprint), drag the right side to look, then FIRE / AIM / JUMP / RELOAD / SWAP / PICK / DUCK buttons. ☰ opens this menu.</p></div>`;
+      <p class="hint"><b>Touch:</b> put your thumb anywhere on the left to move. Push the stick all the way forward to sprint. Drag the right side to look. FIRE and JUMP are hold buttons. AIM and DUCK stay on until you tap them again. RELOAD, SWAP and PICK are taps. Turn the phone sideways. Full screen hides the browser bar. ☰ opens this menu.</p>
+      ${this.isTouch ? '<button class="btn" data-act="arrange">Adjust controls</button>' : ''}</div>`;
   }
   _t_about() {
-    return `${this._head('About')}<div class="mpanel"><p>Arena 01 is a browser-based multiplayer first-person shooter. Rooms are hosted on a server-authoritative game server: it validates movement, shots, damage and pickups so that clients cannot cheat.</p>
+    return `${this._head('About')}<div class="mpanel"><p>Find Enemy is a browser-based multiplayer first-person shooter. Rooms are hosted on a server-authoritative game server: it validates movement, shots, damage and pickups so that clients cannot cheat.</p>
       <p>Practice mode runs entirely offline with no server.</p></div>`;
   }
   _t_loading(d = {}) { return `<div class="mpanel center"><div class="spinner big"></div><p class="lt">${esc(d.text || 'Loading…')}</p></div><button class="btn" data-act="cancel">Cancel</button>`; }
@@ -196,6 +203,7 @@ export class Menu {
       case 'copyid': this._copy(this.room?.roomId, t); break;
       case 'copylink': this._copy(this.room?.roomId && inviteLink(this.room.roomId), t); break;
       case 'reload': location.reload(); break;
+      case 'arrange': a.arrangeControls?.(); break;
       case 'reset-settings': this.settings = a.saveSettings({ name: this.settings.name }); this._render(); break;
     }
   }

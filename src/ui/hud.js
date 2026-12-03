@@ -73,7 +73,7 @@ export class HUD {
       `<tr class="${p.id === meId ? 'me' : ''}"><td>${i + 1}</td><td>${esc(p.name)}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`).join('')}</table>`;
   }
   showScoreboard(on) { this.sb.classList.toggle('on', on); }
-  renderScoreboard(rows, meId, capacity = 20) { this.sb.innerHTML = `<h3>Arena 01 · Free For All · ${rows.length}/${capacity} players</h3>${this._table(rows, meId)}`; }
+  renderScoreboard(rows, meId, capacity = 20) { this.sb.innerHTML = `<h3>Find Enemy · Free For All · ${rows.length}/${capacity} players</h3>${this._table(rows, meId)}`; }
   setVisible(on) { this.el.style.display = on ? '' : 'none'; }
   /** opts.restart: offline "Play again"; opts.leave: leave-room / main-menu button. */
   showEnd(rows, meId, opts = { restart: true }) {

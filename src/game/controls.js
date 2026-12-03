@@ -91,11 +91,17 @@ export class FPSControls {
     const hw = this.bounds.w / 2 - c.radius, hd = this.bounds.d / 2 - c.radius;
     this.pos.x = clamp(this.pos.x, -hw, hw); this.pos.z = clamp(this.pos.z, -hd, hd);
 
-    // Vertical: ground glue (stairs), single jump per key press, gravity, landing, head bump
-    const jumpKey = !this.dead && !!(k.Space || t.jump); if (!jumpKey) this.jumpReady = true;
+    // Vertical: ground glue (stairs), jump, gravity, landing, head bump.
+    // Space held hops again on every landing. A touch press is still one jump until the finger lifts.
+    const spaceHeld = !this.dead && !!k.Space;
+    const touchJump = !this.dead && !!t.jump;
+    if (!touchJump) this.jumpReady = true;
     const gy0 = this._groundY(this.pos.x, this.pos.y, this.pos.z);
     if (this.onGround && this.vel.y <= 0 && this.pos.y - gy0 <= c.step) this.pos.y = gy0;
-    if (jumpKey && this.jumpReady && (this.onGround || this.coyote > 0)) { this.vel.y = c.jump; this.onGround = false; this.coyote = 0; this.jumpReady = false; }
+    if ((spaceHeld || (touchJump && this.jumpReady)) && (this.onGround || this.coyote > 0)) {
+      this.vel.y = c.jump; this.onGround = false; this.coyote = 0;
+      if (touchJump) this.jumpReady = false;
+    }
     const prevY = this.pos.y, prevVy = this.vel.y;
     this.vel.y -= c.gravity * dt; this.pos.y += this.vel.y * dt;
     if (this.vel.y > 0 && this._hits(this.pos.x, this.pos.y, this.pos.z, h)) { this.pos.y = prevY; this.vel.y = 0; }

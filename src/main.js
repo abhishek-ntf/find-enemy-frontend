@@ -13,27 +13,31 @@ import { HUD } from './ui/hud.js';
 import { Menu } from './ui/menu.js';
 import { loadSettings, saveSettings, sanitize } from './ui/settings.js';
 import { createTouchControls } from './ui/touch.js';
+import { installRotateHint, isHandheld } from './ui/rotate.js';
+import { installFullscreenButton } from './ui/fullscreen.js';
 import { events, MSG } from './multiplayer/network.js';
 import { NetSession } from './multiplayer/session.js';
 import { RemotePlayers } from './multiplayer/remotePlayers.js';
-import { friendlyError, parseRoomId, checkServerUrl, ConfigError, CAPACITY } from './multiplayer/rooms.js';
+import { friendlyError, parseRoomId, checkServerUrl, resolveServerUrl, ConfigError, CAPACITY } from './multiplayer/rooms.js';
 import { SERVER_URL as CONFIGURED_SERVER_URL } from './environment.js';
 import { DynamicResolution } from './game/perf.js';
 import { buildGlbCharacterModel } from './game/weaponModels.js';
 
 const params = new URLSearchParams(location.search);
-const isTouch = matchMedia('(pointer:coarse)').matches;
+const isTouch = isHandheld();
+installRotateHint();
+installFullscreenButton();
 let settings = loadSettings();
 const quality = params.get('q') || (settings.quality !== 'auto' ? settings.quality : isTouch ? 'low' : 'high');
 // Local/LAN testing needs no configuration: the server address is derived from the address you opened the page with (e.g. http://192.168.1.5:5173 -> ws://192.168.1.5:2567)
 // Server URL is controlled by frontend/src/environment.js.
-const SERVER_URL = CONFIGURED_SERVER_URL;
+const SERVER_URL = resolveServerUrl(CONFIGURED_SERVER_URL, { protocol: location.protocol, host: location.hostname });
 const cfgProblem = checkServerUrl(SERVER_URL, { protocol: location.protocol, host: location.hostname });   // catches ws:// on https, localhost in production, missing env var
 const FAR = { x: 1e6, y: 1e6, z: 1e6 };
 
 function showWebGLError() {
   const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:#14110f;color:#e8e2d6;font-family:system-ui,sans-serif;text-align:left';
+  box.style.cssText = 'position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:#14110f;color:#e8e2d6;font-family:system-ui,sans-serif;text-align:left';
   box.innerHTML = `<div style="max-width:560px;background:#1d1f23;border:1px solid #3a3f47;padding:24px;border-radius:8px">
     <h2 style="margin:0 0 10px;color:#ffb020">WebGL is off in this browser</h2>
     <p style="margin:0 0 12px;line-height:1.5;opacity:.9">Ubuntu Chrome refused to create a GPU context (<code>GL_VENDOR = Disabled</code>, <code>BindToCurrentSequence failed</code>). The game cannot draw until that browser process allows WebGL. Quit Chrome completely, then start it from a terminal:</p>
@@ -69,6 +73,7 @@ const remote = new RemotePlayers(scene);
 const localCharacter = new THREE.Group(); scene.add(localCharacter);
 let localCharacterGender = '', localMixer = null;
 const dyn = new DynamicResolution({ max: renderer.getPixelRatio() });
+if (isTouch) { const cap = Math.min(1, renderer.getPixelRatio()); renderer.setPixelRatio(cap); dyn.max = cap; dyn.ratio = cap; dyn.setEnabled(false); }
 
 const ME = { id: 'local', name: 'You' };
 const match = new Match({ duration: Number(params.get('t')) || 600 });
@@ -84,9 +89,12 @@ const myId = () => (online ? net.myId : ME.id);
 
 function applySettings(s) {
   settings = sanitize(s); controls.cfg.sens = 0.0022 * settings.sens; controls.cfg.bob = settings.bob ? 1 : 0; sfx.setVolume(settings.volume);
-  const back = dyn.setEnabled(settings.adaptive); if (back) renderer.setPixelRatio(back);
+  // Phones keep a fixed pixel ratio. Desktop still adapts, the way it used to.
+  if (isTouch) dyn.setEnabled(false);
+  else { const back = dyn.setEnabled(settings.adaptive); if (back) renderer.setPixelRatio(back); }
   ME.name = settings.name || 'You'; const r = match.players.get(ME.id); if (r) r.name = ME.name;
   hud.renderLeaderboard(match.ranking(), online ? net?.myId : ME.id);
+  touch.setLayout(settings.layout);
   if (settings.gender !== localCharacterGender) {
     localCharacterGender = settings.gender;
     if (localMixer) { localMixer.stopAllAction(); localMixer = null; }
@@ -246,6 +254,15 @@ const actions = {
   startMatch: () => net.start(),
   enter,
   openPause: () => menu.show(pauseScreen()),
+  arrangeControls: () => {
+    const screen = menu.screen, playing = inGame;
+    menu.hide(); menu.setAdjusting(true); touch.show(true);
+    touch.edit(true, { onDone: layout => {
+      touch.edit(false); menu.setAdjusting(false);
+      settings = applySettings({ ...settings, layout }); saveSettings(settings);
+      if (playing) syncTouch(); else { touch.show(false); menu.show(screen); }
+    } });
+  },
   leaveRoom: () => { connectToken++; net.leave(); leaveCleanup(); menu.banner(null); menu.show('main'); },
   quitToMenu: () => { leaveCleanup(); menu.show('main'); },
   cancelConnect: () => { connectToken++; net.leave(); leaveCleanup(); menu.show('main'); },
@@ -294,7 +311,7 @@ else if (params.has('create')) actions.createRoom({ roomName: params.get('roomNa
 const stats = document.getElementById('stats'), clock = new THREE.Clock(); let acc = 0, frames = 0, sbAcc = 0;
 renderer.setAnimationLoop(() => {
   const raw = clock.getDelta(), dt = Math.min(raw, 0.1), t = clock.elapsedTime;
-  const pr = dyn.tick(raw); if (pr) renderer.setPixelRatio(pr);   // adaptive resolution
+  if (!isTouch) { const pr = dyn.tick(raw); if (pr) renderer.setPixelRatio(pr); }
   const playing = inGame && !menu.visible && controls.enabled && !match.ended;
   if (playing) {
     localCharacter.visible = false;

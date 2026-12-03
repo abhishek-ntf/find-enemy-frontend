@@ -13,7 +13,9 @@ export const inviteLink = (roomId, loc = globalThis.location) => `${loc.origin}$
 /** Turn a Colyseus/network error into wording a player can act on. */
 export function friendlyError(err) {
   if (err?.friendly) return err.friendly;   // ConfigError carries its own wording
-  const raw = String(err?.message ?? err ?? '').trim();
+  const message = typeof err === 'string' ? err : (typeof err?.message === 'string' ? err.message : '');
+  const dumped = String(message || err || '');
+  const raw = (/\[object \w+Event\]/.test(dumped) ? '' : dumped).trim();
   if (/locked|full|maxclients/i.test(raw)) return { title: 'Room is full', message: 'That room has no free slots (20/20) or is no longer accepting players. Try another room or create your own.' };
   if (/not found|invalid room|room id|expired|no rooms/i.test(raw)) return { title: 'Room not found', message: 'No room with that ID exists. Check the ID, or it may have closed.' };
   if (/failed to fetch|network|websocket|refused|timeout|timed out|load failed|connection|unreachable|abort/i.test(raw) || !raw)
@@ -27,7 +29,7 @@ export const phaseLabel = p => (p === 'playing' ? 'Match in progress' : p === 'e
 export function describeRoom(r) {
   const md = r.metadata || {}, max = r.maxClients || CAPACITY, players = r.clients ?? 0, full = players >= max;
   return {
-    id: r.roomId, name: md.name || 'Arena 01', players, max, full, phase: md.phase || 'lobby', phaseLabel: phaseLabel(md.phase),
+    id: r.roomId, name: md.name || 'Find Enemy', players, max, full, phase: md.phase || 'lobby', phaseLabel: phaseLabel(md.phase),
     minutes: md.duration ? Math.round(md.duration / 60) : null, joinable: !full && !r.locked, private: !!(md.isPrivate || r.isPrivate),
   };
 }
